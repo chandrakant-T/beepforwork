@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Fresher Jobs</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 14px; font-family: system-ui, sans-serif; background: #f6f7f9; color: #111; }
+    .wrap { max-width: 720px; margin: 0 auto; }
+    h1 { margin: 0 0 12px; font-size: 1.4rem; }
+    .bar { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
+    select, input, button { padding: 10px; font-size: 15px; border: 1px solid #ccc; border-radius: 6px; background: #fff; }
+    button { cursor: pointer; background: #eef2ff; border-color: #c7d2fe; font-weight: 600; }
+    .count { font-size: 13px; color: #555; margin-bottom: 10px; }
+    .list { display: grid; gap: 10px; }
+    .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 8px; padding: 12px; }
+    .title { font-weight: 700; font-size: 1rem; }
+    .meta { font-size: 13px; color: #555; margin: 4px 0 8px; }
+    a { font-size: 14px; color: #1d4ed8; text-decoration: none; font-weight: 600; }
+    @media (min-width: 600px) {
+      .bar { flex-direction: row; }
+      select { width: 180px; }
+      input { flex: 1; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>Fresher Jobs</h1>
+    <div class="bar">
+      <select id="cityFilter"><option value="">All Cities</option></select>
+      <input id="searchInput" type="search" placeholder="Search role or company..." />
+      <button id="resetBtn" type="button">Reset</button>
+    </div>
+    <div id="resultCount" class="count">Loading...</div>
+    <div id="jobList" class="list"></div>
+  </div>
+
+  <script>
+    const ALIASES = { bangalore: "Bengaluru", gurgaon: "Gurugram", delhi: "New Delhi", "navi mumbai": "Navi Mumbai" };
+    const cityEl = document.getElementById("cityFilter");
+    const searchEl = document.getElementById("searchInput");
+    const resetEl = document.getElementById("resetBtn");
+    const countEl = document.getElementById("resultCount");
+    const listEl = document.getElementById("jobList");
+    let jobs = [];
+
+    const normCity = (c) => {
+      const k = String(c || "").trim().toLowerCase().replace(/\s+/g, " ");
+      return ALIASES[k] || k.replace(/\b\w/g, (ch) => ch.toUpperCase());
+    };
+
+    const isFresher = (exp) => {
+      const e = String(exp || "").toLowerCase();
+      if (e.includes("fresher") || e.includes("intern")) return true;
+      const m = e.match(/\d+/);
+      return m ? Number(m[0]) <= 1 : false;
+    };
+
+    const cleanUrl = (u) => {
+      try {
+        const url = new URL(u);
+        [...url.searchParams.keys()].forEach((k) => k.startsWith("utm_") && url.searchParams.delete(k));
+        return url.toString();
+      } catch { return String(u || "").split("?")[0]; }
+    };
+
+    function render() {
+      const c = cityEl.value;
+      const q = searchEl.value.trim().toLowerCase();
+      const rows = jobs
+        .filter((j) => (!c || j.city === c) && (!q || j.title.toLowerCase().includes(q) || j.company.toLowerCase().includes(q)))
+        .sort((a, b) => (b.posted_on || "").localeCompare(a.posted_on || ""));
+
+      countEl.textContent = `${rows.length} fresher jobs`;
+      listEl.innerHTML = rows.length
+        ? rows.map((j) => `<div class="card"><div class="title">${j.title}</div><div class="meta">${j.company} · ${j.city} · ${j.experience} · ${j.posted_on}</div><a href="${j.url}" target="_blank" rel="noopener">Apply</a></div>`).join("")
+        : `<div class="card">No matching jobs.</div>`;
+    }
+
+    fetch("./data/jobs.json")
+      .then((r) => r.json())
+      .then((raw) => {
+        const seen = new Set();
+        jobs = raw.map((j) => ({
+          ...j,
+          title: String(j.title || "").trim().toLowerCase().replace(/\b\w/g, (ch) => ch.toUpperCase()),
+          city: normCity(j.city),
+          url: cleanUrl(j.url)
+        })).filter((j) => {
+          const key = `${j.url}|${j.company}|${j.title}|${j.city}|${j.posted_on}`;
+          if (seen.has(key)) return false;
+          seen.add(key);
+          return isFresher(j.experience);
+        });
+
+        [...new Set(jobs.map((j) => j.city).filter(Boolean))].sort().forEach((city) => {
+          cityEl.innerHTML += `<option value="${city}">${city}</option>`;
+        });
+        render();
+      })
+      .catch(() => { countEl.textContent = "Failed to load ./data/jobs.json"; });
+
+    cityEl.onchange = searchEl.oninput = render;
+    resetEl.onclick = () => { cityEl.value = ""; searchEl.value = ""; render(); };
+  </script>
+</body>
+</html>
